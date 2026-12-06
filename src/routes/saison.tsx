@@ -24,7 +24,7 @@ function SeasonPage() {
         <p className="eyebrow">Saisonkalender · {austria ? "Österreich" : "Europa"}</p>
         <h1 className="mt-2 font-serif text-4xl text-forest">Saison</h1>
         <p className="mt-3 text-muted">
-          Es ist kein quellenbasierter Ernte-, Lager- oder Anbaudatensatz hinterlegt. Der Kalender zeigt deshalb keine Monate. Tierische Lebensmittel bekommen hier keine Erntesaison. Im Österreich-Modus zählen nur Sätze mit Region Österreich.
+          Es ist kein quellenbasierter Ernte-, Lager- oder Anbaudatensatz für Europa oder Österreich hinterlegt. Der FAO Crop Calendar (CC BY 4.0, Länderstand der Tabelle 2021) wurde geprüft: keines der 57 Länder ist europäisch, Österreich fehlt. Daraus wird nichts als europäische oder österreichische Saison übernommen. Tierische Lebensmittel bekommen hier keine Erntesaison. Im Österreich-Modus zählen nur Sätze mit Region Österreich.
         </p>
       </header>
       <div className="folio overflow-hidden">
