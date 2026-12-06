@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { bodyRegions, foods, nutrients } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
 import { referenceGroupLabel, useProfile } from "@/stores/profile";
 import { startOfWeek, datesInRange, todayIso, useDiary } from "@/stores/diary";
 
 export const Route = createFileRoute("/")({ component: Home });
 
 function Home() {
+  const catalog = useCatalog();
   const profile = useProfile();
   const entries = useDiary((state) => state.entries);
   const completeDays = useDiary((state) => state.completeDays);
@@ -13,7 +14,7 @@ function Home() {
   const week = datesInRange(startOfWeek(today), 7);
   const weekEntries = entries.filter((entry) => week.includes(entry.date));
   const completeInWeek = week.filter((day) => completeDays.includes(day)).length;
-  const plates = bodyRegions.slice(0, 4);
+  const plates = catalog.bodyRegions.slice(0, 4);
 
   return (
     <div className="flex flex-col gap-10">
@@ -61,8 +62,8 @@ function Home() {
         </article>
         <article className="folio p-5">
           <p className="eyebrow">Bestand</p>
-          <p className="mt-2 font-serif text-3xl tabular-nums text-forest">{nutrients.length}</p>
-          <p className="text-sm text-muted">{foods.length} Lebensmittelbeispiele, alle als Demo gekennzeichnet.</p>
+          <p className="mt-2 font-serif text-3xl tabular-nums text-forest">{catalog.nutrients.length}</p>
+          <p className="text-sm text-muted">{catalog.foods.length} Lebensmittelbeispiele, alle als Demo gekennzeichnet.</p>
         </article>
       </section>
 

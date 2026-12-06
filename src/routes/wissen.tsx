@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { knowledgeTopics } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
 
 export const Route = createFileRoute("/wissen")({ component: KnowledgePage });
 
 function KnowledgePage() {
+  const catalog = useCatalog();
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <header>
@@ -13,7 +14,7 @@ function KnowledgePage() {
           Diese Seiten unterscheiden mögliche Quellen von einem konkreten Produkt. Nichts ist pauschal giftig oder verboten. Zahlengrenzen sind nicht hinterlegt. Alle Texte sind Demo ohne importierte Quelle.
         </p>
       </header>
-      {knowledgeTopics.map((topic) => (
+      {catalog.knowledgeTopics.map((topic) => (
         <article key={topic.id} id={topic.id} className="folio p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-serif text-2xl text-forest">{topic.title}</h2>

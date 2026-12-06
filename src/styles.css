@@ -132,10 +132,44 @@
     text-transform: uppercase;
     color: var(--color-sage);
   }
+
+  .onboarding-step {
+    animation: onboarding-in 420ms ease;
+  }
+
+  .onboarding-art img,
+  .onboarding-art video {
+    animation: meadow-float 7s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn {
+  .btn,
+  .onboarding-step,
+  .onboarding-art img,
+  .onboarding-art video {
     transition: none;
+    animation: none;
+  }
+}
+
+@keyframes onboarding-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes meadow-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.015);
   }
 }

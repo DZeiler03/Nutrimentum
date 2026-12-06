@@ -1,27 +1,41 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { foods, interactions, nutrientBySlug } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
+import { sumNutrient } from "@/domain/nutrition";
+import { orderFoodsForRegion } from "@/domain/region";
 import { useProfile } from "@/stores/profile";
 
 export const Route = createFileRoute("/kombinationen")({ component: CombinationsPage });
 
 function CombinationsPage() {
+  const catalog = useCatalog();
   const austria = useProfile((state) => state.regionMode) === "austria";
   const [picked, setPicked] = useState<string[]>(["spinat", "brokkoli"]);
-  const [active, setActive] = useState(interactions[0]?.id ?? "");
-  const interaction = interactions.find((item) => item.id === active) ?? interactions[0];
+  const [grams, setGrams] = useState("100");
+  const [active, setActive] = useState(catalog.interactions[0]?.id ?? "");
+  const interaction = catalog.interactions.find((item) => item.id === active) ?? catalog.interactions[0];
 
-  const orderedFoods = useMemo(() => {
-    if (!austria) return foods;
-    return [...foods].sort((a, b) => Number(b.austriaEmphasis) - Number(a.austriaEmphasis));
-  }, [austria]);
+  const orderedFoods = useMemo(
+    () => orderFoodsForRegion(catalog.foods, austria ? "austria" : "europe"),
+    [austria, catalog.foods],
+  );
 
   function toggle(slug: string) {
     setPicked((current) => (current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug]));
   }
 
-  const selected = foods.filter((food) => picked.includes(food.slug));
+  const selected = catalog.foods.filter((food) => picked.includes(food.slug));
   const covered = [...new Set(selected.flatMap((food) => food.nutrientSlugs))];
+  const amount = Number(grams.replace(",", "."));
+  const lines =
+    Number.isFinite(amount) && amount > 0
+      ? selected.map((food) => ({ foodSlug: food.slug, grams: amount, preparation: "unspecified" }))
+      : [];
+  const totals = covered.map((slug) => ({
+    slug,
+    name: catalog.nutrients.find((item) => item.slug === slug)?.name ?? slug,
+    intake: sumNutrient(lines, catalog.compositions, slug),
+  }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -34,7 +48,7 @@ function CombinationsPage() {
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {interactions.map((item) => (
+        {catalog.interactions.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -55,7 +69,7 @@ function CombinationsPage() {
           <p className="mt-2 text-sm leading-relaxed">{interaction.evidence}</p>
           <ul className="mt-4 flex flex-wrap gap-2">
             {interaction.nutrientSlugs.map((slug) => {
-              const nutrient = nutrientBySlug(slug);
+              const nutrient = catalog.nutrients.find((item) => item.slug === slug);
               if (!nutrient) return null;
               return (
                 <li key={slug}>
@@ -71,7 +85,11 @@ function CombinationsPage() {
 
       <section className="folio p-5">
         <h2 className="font-serif text-2xl text-forest">Mahlzeit skizzieren</h2>
-        <p className="mt-2 text-sm text-muted">Gewählte Lebensmittel zeigen nur, welche Nährstoffe qualitativ vorkommen können. Gramm werden hier nicht umgerechnet.</p>
+        <p className="mt-2 text-sm text-muted">Dieselbe Rechnung wie im Tagebuch. Ohne Wert pro 100 g bleibt die Summe unbekannt.</p>
+        <label className="mt-4 flex max-w-xs flex-col gap-1 text-sm">
+          Angenommene Gramm je gewähltem Lebensmittel
+          <input className="field" inputMode="decimal" value={grams} onChange={(event) => setGrams(event.target.value)} />
+        </label>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {orderedFoods.map((food) => {
             const on = picked.includes(food.slug);
@@ -94,20 +112,24 @@ function CombinationsPage() {
           })}
         </ul>
         <div className="mt-5">
-          <p className="eyebrow">Qualitativ berührt</p>
-          {covered.length === 0 ? (
+          <p className="eyebrow">Berechnung</p>
+          {totals.length === 0 ? (
             <p className="mt-2 text-sm text-muted">Noch kein Lebensmittel gewählt.</p>
           ) : (
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {covered.map((slug) => {
-                const nutrient = nutrientBySlug(slug);
-                return nutrient ? (
-                  <li key={slug}><span className="chip">{nutrient.name}</span></li>
-                ) : null;
-              })}
+            <ul className="mt-3 flex flex-col gap-2 text-sm">
+              {totals.map((item) => (
+                <li key={item.slug} className="flex justify-between gap-3">
+                  <span>{item.name}</span>
+                  <span className="text-muted">
+                    {item.intake.unknown || item.intake.amount === null
+                      ? "unbekannt"
+                      : `${item.intake.amount} ${item.intake.unit}`}
+                  </span>
+                </li>
+              ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted">Keine Summe, kein Prozent, kein Complete. Dafür fehlen geprüfte Werte pro 100 g.</p>
+          <p className="mt-3 text-xs text-muted">Kein Complete. Ein Referenzwert fehlt oder die Zusammensetzung ist nicht hinterlegt. Unbekannt ist nicht null.</p>
         </div>
       </section>
     </div>

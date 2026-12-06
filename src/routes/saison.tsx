@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useCatalog } from "@/db/catalog-context";
+import { filterSeasons } from "@/domain/season";
 import { useProfile } from "@/stores/profile";
 
 export const Route = createFileRoute("/saison")({ component: SeasonPage });
@@ -7,9 +9,14 @@ export const Route = createFileRoute("/saison")({ component: SeasonPage });
 const months = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 function SeasonPage() {
-  const austria = useProfile((state) => state.regionMode) === "austria";
+  const catalog = useCatalog();
+  const regionMode = useProfile((state) => state.regionMode);
+  const austria = regionMode === "austria";
   const [month, setMonth] = useState(new Date().getMonth());
   const [group, setGroup] = useState("alle");
+  const rows = filterSeasons(catalog.seasons, { month: month + 1, regionMode, group });
+  const freshnessLabel = { harvest: "Frische Ernte", stored: "Lagerware" };
+  const productionLabel = { open: "Freiland", protected: "Geschützter Anbau", unknown: "Anbauform nicht angegeben" };
 
   return (
     <div className="flex flex-col gap-6">
@@ -45,10 +52,24 @@ function SeasonPage() {
       </div>
       <section className="folio p-6">
         <h2 className="font-serif text-2xl text-forest">{months[month]}</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Für {months[month]} und die Region {austria ? "Österreich" : "Europa"}
-          {group === "alle" ? "" : " in der gewählten Gruppe"} liegt kein Verfügbarkeitsdatensatz vor. Tierische Lebensmittel haben hier keine Erntesaison.
-        </p>
+        {rows.length === 0 ? (
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+            Für {months[month]} und die Region {austria ? "Österreich" : "Europa"}
+            {group === "alle" ? "" : " in der gewählten Gruppe"} liegt kein Verfügbarkeitsdatensatz vor. Tierische Lebensmittel haben hier keine Erntesaison.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-3">
+            {rows.map((row) => {
+              const food = catalog.foods.find((item) => item.slug === row.foodSlug);
+              return (
+                <li key={`${row.foodSlug}-${row.freshness}-${row.production}`} className="rounded-2xl border border-line px-4 py-3 text-sm">
+                  <span className="font-medium text-forest">{food?.name ?? row.foodSlug}</span>
+                  <span className="mt-1 block text-muted">{freshnessLabel[row.freshness]} · {productionLabel[row.production]}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );

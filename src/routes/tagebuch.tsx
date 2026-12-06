@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
-import { foods } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
+import { diaryToCsv } from "@/domain/diary-csv";
+import { periodAverage, sumNutrient } from "@/domain/nutrition";
+import { selectReference } from "@/domain/reference";
 import { datesInRange, mealLabel, shiftIso, startOfWeek, todayIso, useDiary, type MealType } from "@/stores/diary";
 import { useProfile, type Period } from "@/stores/profile";
 
@@ -9,17 +12,23 @@ export const Route = createFileRoute("/tagebuch")({ component: DiaryPage });
 const meals: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
 function DiaryPage() {
+  const catalog = useCatalog();
   const period = useProfile((state) => state.preferredPeriod);
   const setPeriod = useProfile((state) => state.setPreferredPeriod);
+  const referenceGroup = useProfile((state) => state.referenceGroup);
+  const ageYears = useProfile((state) => state.ageYears);
+  const sex = useProfile((state) => state.sex);
   const entries = useDiary((state) => state.entries);
   const completeDays = useDiary((state) => state.completeDays);
   const addEntry = useDiary((state) => state.addEntry);
+  const updateEntry = useDiary((state) => state.updateEntry);
   const removeEntry = useDiary((state) => state.removeEntry);
   const toggleComplete = useDiary((state) => state.toggleComplete);
   const [date, setDate] = useState(todayIso());
   const [meal, setMeal] = useState<MealType>("breakfast");
-  const [foodSlug, setFoodSlug] = useState(foods[0]?.slug ?? "");
+  const [foodSlug, setFoodSlug] = useState(catalog.foods[0]?.slug ?? "");
   const [grams, setGrams] = useState("100");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const range = useMemo(() => {
     if (period === "day") return [date];
@@ -44,11 +53,83 @@ function DiaryPage() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   }, [entries]);
 
+  const dayLines = dayEntries.map((entry) => ({ foodSlug: entry.foodSlug, grams: entry.grams, preparation: "unspecified" }));
+  const daySlugs = [...new Set(dayEntries.flatMap((entry) => catalog.foods.find((food) => food.slug === entry.foodSlug)?.nutrientSlugs ?? []))];
+  const dayTotals = daySlugs.map((slug) => {
+    const intake = sumNutrient(dayLines, catalog.compositions, slug);
+    const reference = selectReference(catalog.references, {
+      nutrientSlug: slug,
+      group: referenceGroup,
+      ageYears,
+      onDate: date,
+      kind: "intake",
+      sex,
+    });
+    return {
+      slug,
+      name: catalog.nutrients.find((item) => item.slug === slug)?.name ?? slug,
+      intake,
+      hasReference: reference !== null && reference.value !== null,
+    };
+  });
+  const periodRows = useMemo(() => {
+    const slugs = [
+      ...new Set(
+        entries
+          .filter((entry) => range.includes(entry.date))
+          .flatMap((entry) => catalog.foods.find((food) => food.slug === entry.foodSlug)?.nutrientSlugs ?? []),
+      ),
+    ];
+    return slugs.map((slug) => ({
+      slug,
+      name: catalog.nutrients.find((item) => item.slug === slug)?.name ?? slug,
+      average: periodAverage({
+        nutrientSlug: slug,
+        compositions: catalog.compositions,
+        days: range.map((day) => ({
+          date: day,
+          loggedComplete: completeDays.includes(day),
+          lines: entries
+            .filter((entry) => entry.date === day)
+            .map((entry) => ({ foodSlug: entry.foodSlug, grams: entry.grams, preparation: "unspecified" })),
+        })),
+      }),
+    }));
+  }, [catalog.compositions, catalog.foods, catalog.nutrients, completeDays, entries, range]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const amount = Number(grams.replace(",", "."));
     if (!foodSlug || !Number.isFinite(amount) || amount <= 0 || amount > 5000) return;
-    addEntry({ date, meal, foodSlug, grams: amount });
+    if (editingId) updateEntry(editingId, { date, meal, foodSlug, grams: amount });
+    else addEntry({ date, meal, foodSlug, grams: amount });
+    setEditingId(null);
+  }
+
+  function downloadCsv() {
+    const csv = diaryToCsv(
+      entries,
+      (slug) => catalog.foods.find((food) => food.slug === slug)?.name ?? slug,
+      (entry) => {
+        const food = catalog.foods.find((item) => item.slug === entry.foodSlug);
+        if (!food) return false;
+        return food.nutrientSlugs.every((slug) => {
+          const intake = sumNutrient(
+            [{ foodSlug: entry.foodSlug, grams: entry.grams, preparation: "unspecified" }],
+            catalog.compositions,
+            slug,
+          );
+          return !intake.unknown;
+        });
+      },
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "tagebuch.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -57,7 +138,7 @@ function DiaryPage() {
         <p className="eyebrow">Tagebuch · {period === "day" ? "Tag" : period === "week" ? "Woche" : "Monat"}</p>
         <h1 className="mt-2 font-serif text-4xl text-forest">Was Sie gegessen haben</h1>
         <p className="mt-3 text-muted">
-          Einträge bleiben in diesem Browser. Eine Nährstoffauswertung in Prozent gibt es erst, wenn geprüfte Werte pro 100 g und ein passender Referenzwert vorliegen. Beides fehlt, deshalb keine Complete-Anzeige.
+          Einträge bleiben in diesem Browser. Die Auswertung benutzt dieselbe Rechnung wie die getestete Nutrition Engine. Bei den Demo-Lebensmitteln fehlt die Menge pro 100 g, deshalb steht dort unbekannt und nicht null.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {(["day", "week", "month"] as Period[]).map((item) => (
@@ -84,7 +165,7 @@ function DiaryPage() {
         <label className="flex flex-col gap-1 text-sm">
           Lebensmittel
           <select className="field" value={foodSlug} onChange={(event) => setFoodSlug(event.target.value)}>
-            {foods.map((food) => (
+            {catalog.foods.map((food) => (
               <option key={food.slug} value={food.slug}>{food.name}</option>
             ))}
           </select>
@@ -95,9 +176,13 @@ function DiaryPage() {
         </label>
         <p id="gram-hint" className="text-xs text-muted md:col-span-2">Haushaltsmaße sind nicht hinterlegt. Bitte Gramm eintragen.</p>
         <div className="flex flex-wrap gap-2 md:col-span-2">
-          <button className="btn btn-primary" type="submit">Eintragen</button>
+          <button className="btn btn-primary" type="submit">{editingId ? "Änderung speichern" : "Eintragen"}</button>
+          {editingId ? (
+            <button className="btn btn-quiet" type="button" onClick={() => setEditingId(null)}>Abbrechen</button>
+          ) : null}
           <button className="btn btn-quiet" type="button" onClick={() => setDate(shiftIso(date, -1))}>Vorheriger Tag</button>
           <button className="btn btn-quiet" type="button" onClick={() => setDate(shiftIso(date, 1))}>Nächster Tag</button>
+          <button className="btn btn-quiet" type="button" onClick={downloadCsv}>CSV exportieren</button>
         </div>
       </form>
 
@@ -114,24 +199,67 @@ function DiaryPage() {
           ) : (
             <ul className="mt-4 flex flex-col gap-2">
               {dayEntries.map((entry) => {
-                const food = foods.find((item) => item.slug === entry.foodSlug);
+                const food = catalog.foods.find((item) => item.slug === entry.foodSlug);
                 return (
                   <li key={entry.id} className="flex items-center justify-between gap-3 rounded-2xl border border-line px-3 py-2">
                     <span>
                       <span className="block font-medium text-forest">{food?.name ?? "Unbekanntes Lebensmittel"}</span>
                       <span className="text-xs text-muted">{mealLabel[entry.meal]} · {entry.grams} g · Demo-Lebensmittel</span>
                     </span>
-                    <button type="button" className="btn btn-quiet" onClick={() => removeEntry(entry.id)}>Löschen</button>
+                    <span className="flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => {
+                          setEditingId(entry.id);
+                          setDate(entry.date);
+                          setMeal(entry.meal);
+                          setFoodSlug(entry.foodSlug);
+                          setGrams(String(entry.grams));
+                        }}
+                      >
+                        Ändern
+                      </button>
+                      <button type="button" className="btn btn-quiet" onClick={() => removeEntry(entry.id)}>Löschen</button>
+                    </span>
                   </li>
                 );
               })}
             </ul>
           )}
+          {dayTotals.length > 0 ? (
+            <ul className="mt-4 flex flex-col gap-1 text-sm">
+              {dayTotals.map((item) => (
+                <li key={item.slug} className="flex justify-between gap-3">
+                  <span>{item.name}</span>
+                  <span className="text-muted">
+                    {item.intake.unknown || item.intake.amount === null
+                      ? "unbekannt"
+                      : `${item.intake.amount} ${item.intake.unit}${item.hasReference ? "" : " · Referenzwert fehlt"}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
         <aside className="flex flex-col gap-4">
           <div className="folio p-5">
             <h2 className="font-serif text-xl text-forest">Zeitraum</h2>
-            <p className="mt-2 text-sm text-muted">{inRange.length} Einträge, {completeInRange.length} vollständig markierte Tage von {range.length}. Durchschnitt nur aus markierten Tagen wäre hier leer an Nährstoffen.</p>
+            <p className="mt-2 text-sm text-muted">{inRange.length} Einträge, {completeInRange.length} vollständig markierte Tage von {range.length}. Unvollständige Tage und leere vollständige Tage gehen nicht als null in den Durchschnitt.</p>
+            {periodRows.length > 0 ? (
+              <ul className="mt-3 flex flex-col gap-1 text-sm">
+                {periodRows.map((item) => (
+                  <li key={item.slug} className="flex justify-between gap-3">
+                    <span>{item.name}</span>
+                    <span className="text-muted">
+                      {item.average.unknown || item.average.average === null
+                        ? "Durchschnitt unbekannt"
+                        : `${item.average.average} ${item.average.unit}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
           <div className="folio p-5">
             <h2 className="font-serif text-xl text-forest">Häufig notiert</h2>
@@ -139,7 +267,7 @@ function DiaryPage() {
               <ul className="mt-2 text-sm">
                 {frequent.map(([slug, count]) => (
                   <li key={slug} className="flex justify-between gap-3 py-1">
-                    <span>{foods.find((food) => food.slug === slug)?.name ?? slug}</span>
+                    <span>{catalog.foods.find((food) => food.slug === slug)?.name ?? slug}</span>
                     <span className="tabular-nums text-muted">{count}</span>
                   </li>
                 ))}

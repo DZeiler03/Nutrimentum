@@ -8,6 +8,8 @@ export type Nutrient = {
   storageClass: StorageClass;
   storageNote: string;
   regularIntake: string;
+  dataQuality?: "demo" | "missing";
+  storageLocations?: string[];
 };
 
 export type Food = {

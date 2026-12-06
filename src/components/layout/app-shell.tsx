@@ -16,6 +16,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { RegionToggle } from "@/components/region-toggle";
+import { Onboarding } from "@/components/onboarding/onboarding";
 import { useProfile } from "@/stores/profile";
 
 const links = [
@@ -143,6 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main className="px-4 py-6 sm:px-8 sm:py-10">{children}</main>
       </div>
+      <Onboarding />
     </div>
   );
 }

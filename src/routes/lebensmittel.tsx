@@ -1,23 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { foodGroups, foods } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
+import { orderFoodsForRegion } from "@/domain/region";
 import { useProfile } from "@/stores/profile";
 
 export const Route = createFileRoute("/lebensmittel")({ component: FoodsPage });
 
 function FoodsPage() {
+  const catalog = useCatalog();
   const austria = useProfile((state) => state.regionMode) === "austria";
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("alle");
   const visible = useMemo(() => {
-    const filtered = foods.filter((food) => {
+    const filtered = catalog.foods.filter((food) => {
       const matchesGroup = group === "alle" || food.group === group;
       const haystack = `${food.name} ${food.summary} ${food.group}`.toLowerCase();
       return matchesGroup && haystack.includes(query.trim().toLowerCase());
     });
-    if (!austria) return filtered;
-    return [...filtered].sort((a, b) => Number(b.austriaEmphasis) - Number(a.austriaEmphasis));
-  }, [austria, group, query]);
+    return orderFoodsForRegion(filtered, austria ? "austria" : "europe");
+  }, [austria, catalog.foods, group, query]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -33,7 +34,7 @@ function FoodsPage() {
         <input className="field sm:max-w-sm" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen" />
         <select className="field sm:max-w-xs" value={group} onChange={(event) => setGroup(event.target.value)} aria-label="Gruppe">
           <option value="alle">Alle Gruppen</option>
-          {foodGroups.map((item) => (
+          {catalog.foodGroups.map((item) => (
             <option key={item} value={item}>{item}</option>
           ))}
         </select>

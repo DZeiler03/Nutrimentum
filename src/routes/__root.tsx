@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { StoreHydration } from "@/components/store-hydration";
 import { AppShell } from "@/components/layout/app-shell";
+import { CatalogProvider } from "@/db/catalog-context";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Ernährungsatlas Europa";
@@ -31,10 +32,12 @@ export const Route = createRootRoute({
       <body>
         <PreviewHostBridge />
         <AuthProvider>
-          <StoreHydration />
-          <AppShell>
-            <Outlet />
-          </AppShell>
+          <CatalogProvider>
+            <StoreHydration />
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          </CatalogProvider>
         </AuthProvider>
         <Scripts />
       </body>

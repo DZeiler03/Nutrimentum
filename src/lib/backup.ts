@@ -1,20 +1,25 @@
-import type { Period, ReferenceGroup, RegionMode } from "@/stores/profile";
+import type { OnboardingStatus, Period, ReferenceGroup, RegionMode, Sex } from "@/stores/profile";
 import type { DiaryEntry, MealType } from "@/stores/diary";
 
 export const BACKUP_KIND = "european-nutrition-atlas-backup";
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 const groups = new Set<ReferenceGroup>(["adult", "youth", "child", "pregnancy", "lactation"]);
 const regions = new Set<RegionMode>(["europe", "austria"]);
 const periods = new Set<Period>(["day", "week", "month"]);
 const meals = new Set<MealType>(["breakfast", "lunch", "dinner", "snack"]);
+const sexes = new Set<Sex>(["female", "male", "diverse", "unspecified"]);
+const onboarding = new Set<OnboardingStatus>(["pending", "skipped", "done"]);
 
 export type BackupProfile = {
   ageYears: number | null;
   referenceGroup: ReferenceGroup;
+  sex: Sex | null;
+  heightCm: number | null;
   weightKg: number | null;
   regionMode: RegionMode;
   preferredPeriod: Period;
+  onboardingStatus: OnboardingStatus;
 };
 
 export type BackupDiary = {
@@ -33,9 +38,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function optionalNumber(value: unknown) {
-  if (value === null) return { ok: true as const, value: null };
-  if (typeof value === "number" && Number.isFinite(value) && value > 0 && value < 400) {
+function optionalNumber(value: unknown, max: number) {
+  if (value === null || value === undefined) return { ok: true as const, value: null };
+  if (typeof value === "number" && Number.isFinite(value) && value > 0 && value < max) {
     return { ok: true as const, value };
   }
   return { ok: false as const };
@@ -58,15 +63,20 @@ export function parseBackup(raw: string): { ok: true; file: BackupFile } | { ok:
   } catch {
     return { ok: false, error: "Die Datei ist kein gültiges JSON." };
   }
-  if (!isRecord(parsed) || parsed.kind !== BACKUP_KIND || parsed.version !== BACKUP_VERSION) {
+  if (!isRecord(parsed) || parsed.kind !== BACKUP_KIND || (parsed.version !== 1 && parsed.version !== 2)) {
     return { ok: false, error: "Diese Datei ist kein Atlas-Backup dieser Version." };
   }
   if (!isRecord(parsed.profile) || !isRecord(parsed.diary)) {
     return { ok: false, error: "Profil oder Tagebuch fehlt. Nichts wurde übernommen." };
   }
-  const age = optionalNumber(parsed.profile.ageYears);
-  const weight = optionalNumber(parsed.profile.weightKg);
-  if (!age.ok || !weight.ok) return { ok: false, error: "Alter oder Gewicht ist ungültig." };
+  const age = optionalNumber(parsed.profile.ageYears, 120);
+  const weight = optionalNumber(parsed.profile.weightKg, 400);
+  const height = optionalNumber(parsed.profile.heightCm, 280);
+  if (!age.ok || !weight.ok || !height.ok) return { ok: false, error: "Alter, Größe oder Gewicht ist ungültig." };
+  const sex = parsed.profile.sex ?? null;
+  if (sex !== null && !sexes.has(sex as Sex)) return { ok: false, error: "Geschlecht ist unbekannt." };
+  const onboardingStatus = parsed.version === 1 ? "done" : (parsed.profile.onboardingStatus ?? "done");
+  if (!onboarding.has(onboardingStatus as OnboardingStatus)) return { ok: false, error: "Der Einrichtungsstatus ist unbekannt." };
   const referenceGroup = parsed.profile.referenceGroup;
   const regionMode = parsed.profile.regionMode;
   const preferredPeriod = parsed.profile.preferredPeriod;
@@ -108,9 +118,12 @@ export function parseBackup(raw: string): { ok: true; file: BackupFile } | { ok:
       profile: {
         ageYears: age.value,
         referenceGroup: referenceGroup as ReferenceGroup,
+        sex: sex as Sex | null,
+        heightCm: height.value,
         weightKg: weight.value,
         regionMode: regionMode as RegionMode,
         preferredPeriod: preferredPeriod as Period,
+        onboardingStatus: onboardingStatus as OnboardingStatus,
       },
       diary: { entries, completeDays },
     },

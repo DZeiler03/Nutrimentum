@@ -1,20 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { categories, nutrients, storageLabel } from "@/data/atlas";
+import { storageLabel } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
 
 export const Route = createFileRoute("/naehrstoffe")({ component: NutrientsPage });
 
 function NutrientsPage() {
+  const catalog = useCatalog();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("alle");
   const visible = useMemo(
     () =>
-      nutrients.filter((item) => {
+      catalog.nutrients.filter((item) => {
         const matchesCategory = category === "alle" || item.category === category;
         const haystack = `${item.name} ${item.summary}`.toLowerCase();
         return matchesCategory && haystack.includes(query.trim().toLowerCase());
       }),
-    [category, query],
+    [catalog.nutrients, category, query],
   );
 
   return (
@@ -30,7 +32,7 @@ function NutrientsPage() {
         <input className="field sm:max-w-sm" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nährstoff suchen" aria-label="Nährstoff suchen" />
         <select className="field sm:max-w-xs" value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Kategorie">
           <option value="alle">Alle Kategorien</option>
-          {categories.map((item) => (
+          {catalog.categories.map((item) => (
             <option key={item} value={item}>{item}</option>
           ))}
         </select>

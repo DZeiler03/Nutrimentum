@@ -15,6 +15,7 @@ type DiaryState = {
   entries: DiaryEntry[];
   completeDays: string[];
   addEntry: (entry: Omit<DiaryEntry, "id">) => void;
+  updateEntry: (id: string, entry: Omit<DiaryEntry, "id">) => void;
   removeEntry: (id: string) => void;
   toggleComplete: (date: string) => void;
   replace: (value: { entries: DiaryEntry[]; completeDays: string[] }) => void;
@@ -35,6 +36,10 @@ export const useDiary = create<DiaryState>()(
       addEntry: (entry) =>
         set((state) => ({
           entries: [{ ...entry, id: crypto.randomUUID() }, ...state.entries],
+        })),
+      updateEntry: (id, entry) =>
+        set((state) => ({
+          entries: state.entries.map((item) => (item.id === id ? { ...item, ...entry, id } : item)),
         })),
       removeEntry: (id) => set((state) => ({ entries: state.entries.filter((item) => item.id !== id) })),
       toggleComplete: (date) =>

@@ -1,10 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { bodyRegions, foodsForNutrient, nutrientBySlug, type BodyRegion } from "@/data/atlas";
+import { useCatalog } from "@/db/catalog-context";
+import type { BodyRegion } from "@/data/atlas";
+import { orderFoodsForRegion } from "@/domain/region";
 import { cn } from "@/lib/cn";
 import { useProfile } from "@/stores/profile";
 
 export function BodyAtlas() {
+  const catalog = useCatalog();
+  const bodyRegions = catalog.bodyRegions;
   const [regionId, setRegionId] = useState(bodyRegions[0]?.id ?? "eyes");
   const [functionId, setFunctionId] = useState(bodyRegions[0]?.functions[0]?.id ?? "");
   const [nutrientSlug, setNutrientSlug] = useState(bodyRegions[0]?.functions[0]?.nutrientSlugs[0] ?? "");
@@ -12,13 +16,14 @@ export function BodyAtlas() {
 
   const region = bodyRegions.find((item) => item.id === regionId) ?? bodyRegions[0];
   const fn = region?.functions.find((item) => item.id === functionId) ?? region?.functions[0];
-  const nutrient = nutrientBySlug(nutrientSlug) ?? (fn ? nutrientBySlug(fn.nutrientSlugs[0] ?? "") : undefined);
+  const nutrient =
+    catalog.nutrients.find((item) => item.slug === nutrientSlug) ??
+    catalog.nutrients.find((item) => item.slug === fn?.nutrientSlugs[0]);
 
   const foods = useMemo(() => {
-    const list = nutrient ? foodsForNutrient(nutrient.slug) : [];
-    if (!austria) return list;
-    return [...list].sort((a, b) => Number(b.austriaEmphasis) - Number(a.austriaEmphasis));
-  }, [austria, nutrient]);
+    const list = nutrient ? catalog.foods.filter((food) => food.nutrientSlugs.includes(nutrient.slug)) : [];
+    return orderFoodsForRegion(list, austria ? "austria" : "europe");
+  }, [austria, catalog.foods, nutrient]);
 
   function selectRegion(next: BodyRegion) {
     const firstFn = next.functions[0];
@@ -124,7 +129,7 @@ export function BodyAtlas() {
               <p className="eyebrow">2 · Beteiligte Nährstoffe</p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {fn.nutrientSlugs.map((slug) => {
-                  const item = nutrientBySlug(slug);
+                  const item = catalog.nutrients.find((nutrient) => nutrient.slug === slug);
                   if (!item) return null;
                   const active = nutrient?.slug === item.slug;
                   return (

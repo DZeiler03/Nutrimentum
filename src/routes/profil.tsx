@@ -1,7 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { parseBackup, serializeBackup } from "@/lib/backup";
-import { referenceGroupLabel, useProfile, type Period, type ReferenceGroup } from "@/stores/profile";
+import { getAtlasDb } from "@/db/atlas-db";
+import { useReloadCatalog } from "@/db/catalog-context";
+import { parseReferenceImport } from "@/domain/references-import";
+import { replaceReferences } from "@/db/user-data";
+import { profileData, referenceGroupLabel, sexLabel, useProfile, type Period, type ReferenceGroup, type Sex } from "@/stores/profile";
 import { useDiary } from "@/stores/diary";
 
 export const Route = createFileRoute("/profil")({ component: ProfilePage });
@@ -9,20 +13,13 @@ export const Route = createFileRoute("/profil")({ component: ProfilePage });
 function ProfilePage() {
   const profile = useProfile();
   const diary = useDiary();
+  const reloadCatalog = useReloadCatalog();
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<string>("");
+  const [pendingReferences, setPendingReferences] = useState("");
 
   function download() {
-    const json = serializeBackup(
-      {
-        ageYears: profile.ageYears,
-        referenceGroup: profile.referenceGroup,
-        weightKg: profile.weightKg,
-        regionMode: profile.regionMode,
-        preferredPeriod: profile.preferredPeriod,
-      },
-      { entries: diary.entries, completeDays: diary.completeDays },
-    );
+    const json = serializeBackup(profileData(profile), { entries: diary.entries, completeDays: diary.completeDays });
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -61,13 +58,46 @@ function ProfilePage() {
     setMessage("Backup ersetzt Profil und Tagebuch vollständig.");
   }
 
+  function onReferences(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = parseReferenceImport(String(reader.result ?? ""));
+      if (!result.ok) {
+        setPendingReferences("");
+        setMessage(result.error);
+        return;
+      }
+      setPendingReferences(String(reader.result ?? ""));
+      setMessage(`${result.data.values.length} Referenzwerte erkannt. Sie ersetzen bisher importierte Werte erst nach Bestätigung.`);
+    };
+    reader.readAsText(file);
+  }
+
+  async function confirmReferences() {
+    const result = parseReferenceImport(pendingReferences);
+    if (!result.ok) {
+      setMessage(result.error);
+      return;
+    }
+    const db = getAtlasDb();
+    if (!db) {
+      setMessage("Die lokale Datenbank ist in diesem Browser nicht verfügbar.");
+      return;
+    }
+    await replaceReferences(db, result.data);
+    await reloadCatalog();
+    setPendingReferences("");
+    setMessage("Importierte Referenzwerte sind gespeichert. Die App hat sie nicht selbst erdacht.");
+  }
+
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <header>
         <p className="eyebrow">Profil und Einstellungen</p>
         <h1 className="mt-2 font-serif text-4xl text-forest">Wen die Tafeln ansprechen</h1>
         <p className="mt-3 text-muted">
-          Alter und Referenzgruppe merkt sich die App lokal, damit später der passende Referenzwert gewählt werden kann. Körpergewicht wird gespeichert, aber für keine Berechnung verwendet, weil kein gewichtsbezogener Referenzwert hinterlegt ist.
+          Alter, Geschlecht und Referenzgruppe merkt sich die App lokal, damit später der passende Referenzwert gewählt werden kann. Größe und Gewicht werden gespeichert, gehen aber nur in eine Rechnung ein, wenn die importierte Referenz das vorsieht.
         </p>
       </header>
 
@@ -103,6 +133,37 @@ function ProfilePage() {
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
+          Geschlecht, optional
+          <select
+            className="field"
+            value={profile.sex ?? ""}
+            onChange={(event) => profile.setSex(event.target.value ? (event.target.value as Sex) : null)}
+          >
+            <option value="">Keine Angabe</option>
+            {Object.entries(sexLabel).map(([id, label]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Körpergröße in cm, optional
+          <input
+            className="field"
+            inputMode="numeric"
+            value={profile.heightCm ?? ""}
+            placeholder="nicht angegeben"
+            onChange={(event) => {
+              const raw = event.target.value.trim();
+              if (!raw) {
+                profile.setHeightCm(null);
+                return;
+              }
+              const value = Number(raw);
+              if (Number.isFinite(value) && value > 0 && value < 280) profile.setHeightCm(value);
+            }}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
           Körpergewicht in kg, optional
           <input
             className="field"
@@ -128,7 +189,8 @@ function ProfilePage() {
             <option value="month">Monat</option>
           </select>
         </label>
-        <p className="text-xs text-muted sm:col-span-2">Kein Gewichtsziel, kein Kaloriendefizit. Region stellen Sie oben über Europa oder Österreich um.</p>
+        <p className="text-xs text-muted sm:col-span-2">Kein Gewichtsziel und kein Kaloriendefizit. Größe und Gewicht fließen nur ein, wenn ein importierter Referenzwert das ausdrücklich vorsieht. Region stellen Sie oben über Europa oder Österreich um.</p>
+        <button type="button" className="btn btn-quiet sm:col-span-2" onClick={() => profile.setWizardOpen(true)}>Einrichtung erneut öffnen</button>
       </form>
 
       <section className="folio p-5">
@@ -146,6 +208,20 @@ function ProfilePage() {
         {message ? <p className="mt-4 text-sm text-forest">{message}</p> : null}
         {pending ? (
           <button type="button" className="btn btn-primary mt-3" onClick={confirmImport}>Import jetzt ersetzen</button>
+        ) : null}
+      </section>
+
+      <section className="folio p-5">
+        <h2 className="font-serif text-2xl text-forest">Referenzwerte</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Es ist kein geprüfter Datensatz enthalten. Eine Datei wird nur übernommen, wenn jeder Wert eine Quelle, eine Lizenz und entweder eine Zahl oder einen Bereich hat. Sonst bleibt die Anzeige leer.
+        </p>
+        <label className="btn btn-quiet mt-4">
+          Referenzdatei wählen
+          <input className="sr-only" type="file" accept="application/json,.json" onChange={(event) => onReferences(event.target.files?.[0])} />
+        </label>
+        {pendingReferences ? (
+          <button type="button" className="btn btn-primary mt-3" onClick={() => void confirmReferences()}>Referenzwerte ersetzen</button>
         ) : null}
       </section>
 
