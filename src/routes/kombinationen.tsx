@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/db/catalog-context";
 import { sumNutrient } from "@/domain/nutrition";
-import { orderFoodsForRegion } from "@/domain/region";
+import { foodsForRegion } from "@/domain/region";
 import { useProfile } from "@/stores/profile";
 
 export const Route = createFileRoute("/kombinationen")({ component: CombinationsPage });
@@ -16,8 +16,8 @@ function CombinationsPage() {
   const interaction = catalog.interactions.find((item) => item.id === active) ?? catalog.interactions[0];
 
   const orderedFoods = useMemo(
-    () => orderFoodsForRegion(catalog.foods, austria ? "austria" : "europe"),
-    [austria, catalog.foods],
+    () => foodsForRegion(catalog.foods, catalog.regionality, austria ? "austria" : "europe"),
+    [austria, catalog.foods, catalog.regionality],
   );
 
   function toggle(slug: string) {
@@ -103,7 +103,7 @@ function CombinationsPage() {
                 >
                   <span>
                     <span className="block font-medium text-forest">{food.name}</span>
-                    <span className="text-xs text-muted">{food.group}{austria && food.austriaEmphasis ? " · Österreich" : ""}</span>
+                    <span className="text-xs text-muted">{food.group}</span>
                   </span>
                   <span className="chip">{on ? "Dabei" : "Hinzu"}</span>
                 </button>

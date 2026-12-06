@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/db/catalog-context";
 import type { BodyRegion } from "@/data/atlas";
-import { orderFoodsForRegion } from "@/domain/region";
+import { foodsForRegion } from "@/domain/region";
 import { cn } from "@/lib/cn";
 import { useProfile } from "@/stores/profile";
 
@@ -22,8 +22,8 @@ export function BodyAtlas() {
 
   const foods = useMemo(() => {
     const list = nutrient ? catalog.foods.filter((food) => food.nutrientSlugs.includes(nutrient.slug)) : [];
-    return orderFoodsForRegion(list, austria ? "austria" : "europe");
-  }, [austria, catalog.foods, nutrient]);
+    return foodsForRegion(list, catalog.regionality, austria ? "austria" : "europe");
+  }, [austria, catalog.foods, catalog.regionality, nutrient]);
 
   function selectRegion(next: BodyRegion) {
     const firstFn = next.functions[0];
@@ -182,8 +182,7 @@ export function BodyAtlas() {
                         <span className="font-medium text-forest">{food.name}</span>
                         <span className="text-xs text-muted">
                           {food.group}
-                          {austria && food.austriaEmphasis ? " · in Österreich hervorgehoben" : ""}
-                          {" · Demo"}
+                          {catalog.compositions.some((item) => item.foodSlug === food.slug && item.amountPer100g !== null) ? "" : " · ohne Menge"}
                         </span>
                       </Link>
                     </li>

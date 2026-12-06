@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { orderFoodsForRegion } from "@/domain/region.ts";
-import { filterSeasons } from "@/domain/season.ts";
+import { foodsForRegion } from "@/domain/region.ts";
+import { acceptSeason, filterSeasons } from "@/domain/season.ts";
 import type { SeasonRecord } from "@/domain/types.ts";
 
 const records: SeasonRecord[] = [
@@ -19,13 +19,15 @@ test("Monat und Region zeigen nur belegte Sätze", () => {
   assert.equal(filterSeasons(records, { month: 10, regionMode: "austria", group: "gemuese" }).length, 0);
 });
 
-test("Österreich blendet europäische Lebensmittel nicht aus", () => {
-  const foods = [
-    { slug: "lachs", austriaEmphasis: false },
-    { slug: "karotte", austriaEmphasis: true },
-  ];
-  const ordered = orderFoodsForRegion(foods, "austria");
-  assert.deepEqual(ordered.map((item) => item.slug).sort(), ["karotte", "lachs"]);
-  assert.equal(ordered[0]?.slug, "karotte");
-  assert.equal(orderFoodsForRegion(foods, "europe")[0]?.slug, "lachs");
+test("Österreich zeigt nur belegte Produktion", () => {
+  const foods = [{ slug: "lachs" }, { slug: "karotte" }];
+  assert.deepEqual(foodsForRegion(foods, [], "austria"), []);
+  assert.equal(foodsForRegion(foods, [], "europe")[0]?.slug, "lachs");
+  const regionality = [{ foodSlug: "karotte", originRegion: null, establishedInEurope: null, cultivableInAustria: null, producedInAustria: true, producedInEurope: null, productionMethod: null, wildOrCultivated: null, sourceId: "quelle" }];
+  assert.deepEqual(foodsForRegion(foods, regionality, "austria").map((item) => item.slug), ["karotte"]);
+});
+
+test("Saison ohne Quelle wird abgelehnt", () => {
+  assert.equal(acceptSeason({ sourceId: null }).ok, false);
+  assert.equal(acceptSeason({ sourceId: "saison-quelle" }).ok, true);
 });

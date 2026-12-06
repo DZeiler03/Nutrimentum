@@ -20,6 +20,7 @@ export type Food = {
   europeNote: string;
   austriaNote: string;
   austriaEmphasis: boolean;
+  preparation?: string;
   nutrientSlugs: string[];
 };
 

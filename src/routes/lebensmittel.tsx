@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/db/catalog-context";
-import { orderFoodsForRegion } from "@/domain/region";
+import { foodsForRegion } from "@/domain/region";
 import { useProfile } from "@/stores/profile";
 
 export const Route = createFileRoute("/lebensmittel")({ component: FoodsPage });
@@ -17,16 +17,18 @@ function FoodsPage() {
       const haystack = `${food.name} ${food.summary} ${food.group}`.toLowerCase();
       return matchesGroup && haystack.includes(query.trim().toLowerCase());
     });
-    return orderFoodsForRegion(filtered, austria ? "austria" : "europe");
-  }, [austria, catalog.foods, group, query]);
+    return foodsForRegion(filtered, catalog.regionality, austria ? "austria" : "europe");
+  }, [austria, catalog.foods, catalog.regionality, group, query]);
 
   return (
     <div className="flex flex-col gap-6">
       <header className="max-w-3xl">
-        <p className="eyebrow">Lebensmittelatlas · {austria ? "Österreich hervorgehoben" : "Europa"}</p>
+        <p className="eyebrow">Lebensmittelatlas · {austria ? "Österreich" : "Europa"}</p>
         <h1 className="mt-2 font-serif text-4xl text-forest">Lebensmittel</h1>
         <p className="mt-3 text-muted">
-          Der Österreich-Modus blendet europäische Einträge nicht aus. Er sortiert nur Beispiele nach vorn, die als hier anbaubar oder erzeugt gekennzeichnet sind. Alle Angaben sind Demo.
+          {austria
+            ? "Österreich zeigt nur Lebensmittel mit einem belegten Produktionsdatensatz. Ohne solche Quelle bleibt die Liste leer, statt etwas als österreichisch zu vermuten."
+            : "Europa ist die volle Liste. Nährwerte mit Quelle stammen aus der USDA-Tabelle SR Legacy. Herkunft, Saison und essbarer Anteil sind dort nicht enthalten und bleiben leer."}
         </p>
       </header>
       <img src="/illustrations/still-life.jpg" alt="" className="folio h-48 w-full object-cover sm:h-64" />
@@ -39,17 +41,21 @@ function FoodsPage() {
           ))}
         </select>
       </div>
+      {visible.length === 0 ? (
+        <p className="folio p-5 text-sm text-muted">
+          {austria ? "Für Österreich liegt kein belegter Produktionsdatensatz vor." : "Nichts entspricht der Suche."}
+        </p>
+      ) : null}
       <ul className="grid gap-3 md:grid-cols-2">
         {visible.map((food) => (
           <li key={food.slug}>
             <Link to="/lebensmittel/$slug" params={{ slug: food.slug }} className="folio block h-full p-5">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="font-serif text-2xl text-forest">{food.name}</h2>
-                <span className="chip">Demo</span>
+                <span className="chip">{catalog.compositions.some((item) => item.foodSlug === food.slug && item.sourceId && item.amountPer100g !== null) ? "USDA" : "Demo"}</span>
               </div>
               <p className="mt-1 text-xs uppercase tracking-wider text-sage">{food.group}</p>
               <p className="mt-3 text-sm text-muted">{food.summary}</p>
-              {austria && food.austriaEmphasis ? <p className="mt-3 text-xs text-forest">Im Österreich-Modus hervorgehoben</p> : null}
             </Link>
           </li>
         ))}

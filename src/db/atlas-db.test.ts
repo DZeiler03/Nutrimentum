@@ -25,11 +25,12 @@ test("Seed bleibt nach erneutem Öffnen lesbar und änderbar", async () => {
   assert.equal(catalog.fromDatabase, true);
   assert.equal(catalog.nutrients.some((item) => item.slug === "wasser"), false);
   assert.equal(catalog.bodyRegions.find((item) => item.id === "eyes")?.functions[0]?.nutrientSlugs[0], "vitamin-a");
-  assert.ok(catalog.compositions.some((item) => item.foodSlug === "karotte" && item.amountPer100g === null));
+  assert.equal(catalog.compositions.find((item) => item.foodSlug === "karotte" && item.nutrientSlug === "vitamin-c")?.amountPer100g, 5.9);
+  assert.equal(catalog.compositions.some((item) => item.amountPer100g !== null && !item.sourceId), false);
+  assert.ok(catalog.foods.length >= 100);
   assert.equal(catalog.references.length, 0);
   assert.equal(catalog.seasons.length, 0);
   assert.equal(catalog.nutrients.some((item) => item.slug === "vitamin-b1" && item.dataQuality === "missing"), true);
-  assert.equal(catalog.compositions.some((item) => item.nutrientSlug === "vitamin-b1"), false);
   await again.delete();
 });
 
@@ -56,7 +57,7 @@ test("eine ältere Saat bekommt fehlende Nährstoffe ohne Mengen", async () => {
   const kept = await db.nutrients.get("vitamin-c");
   assert.equal(added?.dataQuality, "missing");
   assert.equal(kept?.summary, "alt");
-  assert.equal((await db.meta.get("seedVersion"))?.value, "2");
+  assert.equal((await db.meta.get("seedVersion"))?.value, "3");
   await db.delete();
 });
 

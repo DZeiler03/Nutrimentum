@@ -14,6 +14,7 @@ export type Composition = {
   preparation: string;
   ediblePercent: number | null;
   sourceId?: string | null;
+  measurement?: string | null;
 };
 
 export type ReferenceValue = {
@@ -51,10 +52,41 @@ export type SeasonRecord = {
   group: string;
   freshness: "harvest" | "stored";
   production: "open" | "protected" | "unknown";
+  sourceId?: string | null;
 };
 
 export type PortionRecord = {
   foodSlug: string;
   label: string;
   grams: number | null;
+  sourceId?: string | null;
+};
+
+export type RegionalityRecord = {
+  foodSlug: string;
+  originRegion: string | null;
+  establishedInEurope: boolean | null;
+  cultivableInAustria: boolean | null;
+  producedInAustria: boolean | null;
+  producedInEurope: boolean | null;
+  productionMethod: string | null;
+  wildOrCultivated: "wild" | "cultivated" | null;
+  sourceId: string | null;
+};
+
+export type SpeciesRecord = {
+  id: string;
+  foodSlug: string;
+  scientificName: string;
+  kind: "plant" | "animal" | "fungus" | null;
+  sourceId: string;
+};
+
+export type BreedRecord = {
+  id: string;
+  foodSlug: string;
+  name: string;
+  kind: "breed" | "cultivar";
+  originRegion: string | null;
+  sourceId: string;
 };

@@ -106,7 +106,9 @@ export function dayNutrients(input: {
   nutrientSlugs: string[];
   intakeReference: (slug: string) => ReferenceValue | null;
   upperReference: (slug: string) => ReferenceValue | null;
+  body?: { weightKg: number | null; heightCm: number | null };
 }): DayNutrient[] {
+  const body = input.body ?? { weightKg: null, heightCm: null };
   return input.nutrientSlugs.map((nutrientSlug) => {
     const intake = sumNutrient(input.lines, input.compositions, nutrientSlug);
     const reference = input.intakeReference(nutrientSlug);
@@ -114,10 +116,17 @@ export function dayNutrients(input: {
     return {
       nutrientSlug,
       ...intake,
-      percent: percentOfIntake(intake.amount, intake.unit, reference),
+      percent: percentOfIntake(intake.amount, intake.unit, reference, body),
       aboveUpper: exceedsUpper(intake.amount, intake.unit, upper),
     };
   });
+}
+
+export function coverage(percent: number | null) {
+  if (percent === null) return { state: "missing" as const };
+  if (percent > 100) return { state: "above" as const, percent, excess: percent - 100 };
+  if (percent === 100) return { state: "met" as const, percent };
+  return { state: "below" as const, percent };
 }
 
 export type DayLog = {

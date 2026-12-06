@@ -1,12 +1,12 @@
 # Implementierungsstand
 
-Ausführlicher Ablauf: [backlog.md](backlog.md).
+Ablauf: [backlog.md](backlog.md).
 
 | Thema | Status | Befund |
 | --- | --- | --- |
-| Onboarding | DONE | Assistent mit sechs Schritten, Später, Zurück, Weiter. Unvollständig erlaubt. |
-| Messwert ohne Quelle | DONE | `acceptComposition` lehnt eine Zahl ohne Quelle oder Einheit ab. |
-| Etwa 100 Lebensmittel | BLOCKED | Ciqual 2025 war nicht ladbar. Keine erfundenen Mengen. |
-| Regionalität als Datenfilter | MISSING | Österreich hebt nur hervor. |
-| Saisonkalender mit Belegen | MISSING | Filter vorhanden, keine Monate hinterlegt. |
-| Prozent, Complete, Obergrenze in der Ansicht | PARTIAL | Rechenfunktionen vorhanden. Die Ansicht wartet auf Mengen und Referenzwerte. |
+| Onboarding | DONE | Assistent bleibt. |
+| Lebensmittel mit Menge | DONE | 112 USDA-Einträge, Quelle Pflicht. |
+| Essbarer Anteil, Lagerung, Saisonwerte | MISSING | In der verwendeten Tabelle nicht enthalten. |
+| Österreich als Filter | DONE | Nur belegte Produktion. Derzeit keine solchen Sätze. |
+| Saisonkalender | PARTIAL | Filter und Quellensperre. Keine Monate. |
+| Prozent und Complete | DONE | Ab 100 % Complete, darüber die Abweichung. Obergrenze getrennt. |

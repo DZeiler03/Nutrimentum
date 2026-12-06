@@ -24,7 +24,7 @@ function SeasonPage() {
         <p className="eyebrow">Saisonkalender · {austria ? "Österreich" : "Europa"}</p>
         <h1 className="mt-2 font-serif text-4xl text-forest">Saison</h1>
         <p className="mt-3 text-muted">
-          Es sind keine quellenbasierten Saisonzeiten hinterlegt. Der Kalender zeigt deshalb keine erfundenen Erntemonate, keine Lagerware und keinen geschützten Anbau.
+          Es ist kein quellenbasierter Ernte-, Lager- oder Anbaudatensatz hinterlegt. Der Kalender zeigt deshalb keine Monate. Tierische Lebensmittel bekommen hier keine Erntesaison. Im Österreich-Modus zählen nur Sätze mit Region Österreich.
         </p>
       </header>
       <div className="folio overflow-hidden">

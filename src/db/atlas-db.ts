@@ -1,8 +1,9 @@
 import Dexie, { type EntityTable } from "dexie";
 import { foods, glossary, interactions, knowledgeTopics, nutrients, bodyRegions } from "@/data/atlas";
 import { additionalNutrients } from "@/data/nutrient-catalog";
+import { isSourcedFood, mergedCompositions, mergedFoods, mergedPortions, usdaSource } from "@/data/sourced-foods";
 import { acceptComposition } from "@/domain/food-record";
-import type { Composition, PortionRecord, ReferenceValue, SeasonRecord, SourceRecord } from "@/domain/types";
+import type { Composition, PortionRecord, ReferenceValue, RegionalityRecord, SeasonRecord, SourceRecord, SpeciesRecord, BreedRecord } from "@/domain/types";
 import type { DiaryEntry } from "@/stores/diary";
 import type { Period, ReferenceGroup, RegionMode, OnboardingStatus, Sex } from "@/stores/profile";
 
@@ -13,7 +14,7 @@ export type NutrientRow = (typeof nutrients)[number] & {
   dataQuality: "demo" | "missing";
   storageLocations: string[];
 };
-export type FoodRow = (typeof foods)[number] & { demo: true; sourceId: null; position: number };
+export type FoodRow = (typeof foods)[number] & { demo: boolean; sourceId: string | null; position: number };
 export type FunctionNutrientRow = { id?: number; functionId: string; nutrientSlug: string; position: number };
 export type InteractionNutrientRow = { id?: number; interactionId: string; nutrientSlug: string; position: number };
 export type BodyFunctionRow = { id: string; regionId: string; name: string; text: string; position: number };
@@ -57,6 +58,9 @@ export class AtlasDatabase extends Dexie {
   referenceValues!: EntityTable<ReferenceValue & { id?: number }, "id">;
   seasons!: EntityTable<SeasonRecord & { id?: number }, "id">;
   portions!: EntityTable<PortionRecord & { id?: number }, "id">;
+  regionality!: EntityTable<RegionalityRecord & { id?: number }, "id">;
+  species!: EntityTable<SpeciesRecord, "id">;
+  breeds!: EntityTable<BreedRecord, "id">;
   knowledge!: EntityTable<KnowledgeRow, "id">;
   glossary!: EntityTable<GlossaryRow, "term">;
   profile!: EntityTable<ProfileRow, "id">;
@@ -85,6 +89,11 @@ export class AtlasDatabase extends Dexie {
       diaryEntries: "id, date, foodSlug",
       diaryDays: "date",
       meta: "key",
+    });
+    this.version(2).stores({
+      regionality: "++id, foodSlug",
+      species: "id, foodSlug",
+      breeds: "id, foodSlug",
     });
   }
 }
@@ -123,13 +132,39 @@ async function upgradeSeed(db: AtlasDatabase) {
   await db.meta.put({ key: "seedVersion", value: "2" });
 }
 
+async function applySourcedFoods(db: AtlasDatabase) {
+  const existing = await db.foods.toArray();
+  const positions = new Map(existing.map((food) => [food.slug, food.position]));
+  let next = existing.reduce((max, food) => Math.max(max, food.position), -1) + 1;
+  const rows = mergedFoods().map((food) => ({
+    ...food,
+    demo: !isSourcedFood(food.slug),
+    sourceId: isSourcedFood(food.slug) ? usdaSource.id : null,
+    position: positions.get(food.slug) ?? next++,
+  }));
+  const compositionRows = mergedCompositions();
+  for (const row of compositionRows) {
+    if (!acceptComposition(row).ok) throw new Error("Zusammensetzung ohne gültige Quelle.");
+  }
+  await db.foods.bulkPut(rows);
+  await db.compositions.clear();
+  await db.compositions.bulkAdd(compositionRows);
+  await db.portions.clear();
+  await db.portions.bulkAdd(mergedPortions());
+  await db.sources.put(usdaSource);
+  await db.meta.put({ key: "seedVersion", value: "3" });
+}
+
 export async function seedIfEmpty(db: AtlasDatabase) {
   await db.transaction(
     "rw",
-    [db.nutrients, db.foods, db.compositions, db.bodyRegions, db.bodyFunctions, db.functionNutrients, db.interactions, db.interactionNutrients, db.knowledge, db.glossary, db.meta],
+    [db.nutrients, db.foods, db.compositions, db.bodyRegions, db.bodyFunctions, db.functionNutrients, db.interactions, db.interactionNutrients, db.knowledge, db.glossary, db.sources, db.portions, db.meta],
     async () => {
-      if (await db.meta.get("seedVersion")) {
-        await upgradeSeed(db);
+      const meta = await db.meta.get("seedVersion");
+      if (meta?.value === "3") return;
+      if (meta) {
+        if (meta.value === "1") await upgradeSeed(db);
+        await applySourcedFoods(db);
         return;
       }
       await db.nutrients.bulkPut([
@@ -150,22 +185,21 @@ export async function seedIfEmpty(db: AtlasDatabase) {
           storageLocations: item.storageLocations ?? [],
         })),
       ]);
-      await db.foods.bulkPut(foods.map((item, position) => ({ ...item, demo: true as const, sourceId: null, position })));
-      const compositionRows = foods.flatMap((food) =>
-        food.nutrientSlugs.map((nutrientSlug) => ({
-          foodSlug: food.slug,
-          nutrientSlug,
-          amountPer100g: null,
-          unit: null,
-          preparation: "unspecified",
-          ediblePercent: null,
-          sourceId: null,
+      await db.foods.bulkPut(
+        mergedFoods().map((item, position) => ({
+          ...item,
+          demo: !isSourcedFood(item.slug),
+          sourceId: isSourcedFood(item.slug) ? usdaSource.id : null,
+          position,
         })),
       );
+      const compositionRows = mergedCompositions();
       for (const row of compositionRows) {
         if (!acceptComposition(row).ok) throw new Error("Demo-Zusammensetzung enthält einen Wert ohne Quelle.");
       }
       await db.compositions.bulkAdd(compositionRows);
+      await db.portions.bulkAdd(mergedPortions());
+      await db.sources.put(usdaSource);
       await db.bodyRegions.bulkPut(
         bodyRegions.map((region, position) => ({
           id: region.id,
@@ -221,7 +255,7 @@ export async function seedIfEmpty(db: AtlasDatabase) {
       );
       await db.knowledge.bulkPut(knowledgeTopics.map((item, position) => ({ ...item, position })));
       await db.glossary.bulkPut(glossary);
-      await db.meta.put({ key: "seedVersion", value: "2" });
+      await db.meta.put({ key: "seedVersion", value: "3" });
     },
   );
 }

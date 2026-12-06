@@ -1,6 +1,6 @@
 import type { BodyRegion, Food, Interaction, Nutrient } from "@/data/atlas";
 import type { AtlasDatabase } from "@/db/atlas-db";
-import type { Composition, PortionRecord, ReferenceValue, SeasonRecord, SourceRecord } from "@/domain/types";
+import type { Composition, PortionRecord, ReferenceValue, RegionalityRecord, SeasonRecord, SourceRecord, SpeciesRecord, BreedRecord } from "@/domain/types";
 
 export type Catalog = {
   nutrients: Nutrient[];
@@ -14,13 +14,16 @@ export type Catalog = {
   references: ReferenceValue[];
   seasons: SeasonRecord[];
   portions: PortionRecord[];
+  regionality: RegionalityRecord[];
+  species: SpeciesRecord[];
+  breeds: BreedRecord[];
   categories: string[];
   foodGroups: string[];
   fromDatabase: boolean;
 };
 
 export async function readCatalog(db: AtlasDatabase): Promise<Catalog> {
-  const [nutrientRows, foodRows, compositions, regions, functions, functionLinks, interactionRows, interactionLinks, knowledgeTopics, glossary, sources, references, seasons, portions] =
+  const [nutrientRows, foodRows, compositions, regions, functions, functionLinks, interactionRows, interactionLinks, knowledgeTopics, glossary, sources, references, seasons, portions, regionality, species, breeds] =
     await Promise.all([
       db.nutrients.toArray(),
       db.foods.toArray(),
@@ -36,6 +39,9 @@ export async function readCatalog(db: AtlasDatabase): Promise<Catalog> {
       db.referenceValues.toArray(),
       db.seasons.toArray(),
       db.portions.toArray(),
+      db.regionality.toArray(),
+      db.species.toArray(),
+      db.breeds.toArray(),
     ]);
 
   const nutrients: Nutrient[] = nutrientRows
@@ -91,6 +97,9 @@ export async function readCatalog(db: AtlasDatabase): Promise<Catalog> {
     references: references.map(({ id: _id, ...item }) => item),
     seasons: seasons.map(({ id: _id, ...item }) => item),
     portions: portions.map(({ id: _id, ...item }) => item),
+    regionality: regionality.map(({ id: _id, ...item }) => item),
+    species,
+    breeds,
     categories: [...new Set(nutrients.map((item) => item.category))],
     foodGroups: [...new Set(foods.map((item) => item.group))],
     fromDatabase: true,

@@ -1,5 +1,10 @@
 import type { RegionMode, SeasonRecord } from "@/domain/types";
 
+export function acceptSeason(record: { sourceId?: string | null }) {
+  if (!record.sourceId) return { ok: false as const, error: "Eine Saisonangabe ohne Quelle wird nicht übernommen." };
+  return { ok: true as const };
+}
+
 export function filterSeasons(
   records: SeasonRecord[],
   query: { month: number; regionMode: RegionMode; group: string },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { convertMass, dayNutrients, intakeFromComposition, percentOfIntake, periodAverage, referenceTarget, resolveGrams, sumNutrient } from "@/domain/nutrition.ts";
+import { convertMass, coverage, dayNutrients, intakeFromComposition, percentOfIntake, periodAverage, referenceTarget, resolveGrams, sumNutrient } from "@/domain/nutrition.ts";
 import type { Composition, ReferenceValue } from "@/domain/types.ts";
 
 const vitamin: Composition = {
@@ -134,6 +134,15 @@ test("Gewicht und Größe bleiben außen vor, solange die Referenz sie nicht ver
   const perCm = { value: 2, unit: "mg" as const, basis: "per-cm" as const };
   assert.equal(referenceTarget(perCm, { weightKg: 70, heightCm: null }).blockedBy, "height");
   assert.equal(referenceTarget(perCm, { weightKg: null, heightCm: 10 }).amount, 20);
+});
+
+test("Complete beginnt bei 100 Prozent, die Obergrenze bleibt getrennt", () => {
+  assert.equal(coverage(null).state, "missing");
+  assert.equal(coverage(40).state, "below");
+  assert.equal(coverage(100).state, "met");
+  const above = coverage(150);
+  assert.equal(above.state, "above");
+  if (above.state === "above") assert.equal(above.excess, 50);
 });
 
 test("essbarer Anteil wird nur angewendet, wenn er vorliegt", () => {

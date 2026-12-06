@@ -1,33 +1,26 @@
-import { bodyRegions, foods, glossary, interactions, knowledgeTopics, nutrients } from "@/data/atlas";
+import { bodyRegions, glossary, interactions, knowledgeTopics, nutrients } from "@/data/atlas";
 import { additionalNutrients } from "@/data/nutrient-catalog";
+import { mergedCompositions, mergedFoods, mergedPortions, usdaSource } from "@/data/sourced-foods";
 import type { Catalog } from "@/db/read-catalog";
-import type { Composition } from "@/domain/types";
-
-const compositions: Composition[] = foods.flatMap((food) =>
-  food.nutrientSlugs.map((nutrientSlug) => ({
-    foodSlug: food.slug,
-    nutrientSlug,
-    amountPer100g: null,
-    unit: null,
-    preparation: "unspecified",
-    ediblePercent: null,
-  })),
-);
 
 export function staticCatalog(): Catalog {
   const allNutrients = [...nutrients, ...additionalNutrients];
+  const foods = mergedFoods();
   return {
     nutrients: allNutrients,
     foods,
-    compositions,
+    compositions: mergedCompositions(),
     bodyRegions,
     interactions,
     knowledgeTopics,
     glossary,
-    sources: [],
+    sources: [usdaSource],
     references: [],
     seasons: [],
-    portions: [],
+    portions: mergedPortions(),
+    regionality: [],
+    species: [],
+    breeds: [],
     categories: [...new Set(allNutrients.map((item) => item.category))],
     foodGroups: [...new Set(foods.map((item) => item.group))],
     fromDatabase: false,
