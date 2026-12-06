@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import { foods, glossary, interactions, knowledgeTopics, nutrients, bodyRegions } from "@/data/atlas";
 import { additionalNutrients } from "@/data/nutrient-catalog";
+import { acceptComposition } from "@/domain/food-record";
 import type { Composition, PortionRecord, ReferenceValue, SeasonRecord, SourceRecord } from "@/domain/types";
 import type { DiaryEntry } from "@/stores/diary";
 import type { Period, ReferenceGroup, RegionMode, OnboardingStatus, Sex } from "@/stores/profile";
@@ -150,18 +151,21 @@ export async function seedIfEmpty(db: AtlasDatabase) {
         })),
       ]);
       await db.foods.bulkPut(foods.map((item, position) => ({ ...item, demo: true as const, sourceId: null, position })));
-      await db.compositions.bulkAdd(
-        foods.flatMap((food) =>
-          food.nutrientSlugs.map((nutrientSlug) => ({
-            foodSlug: food.slug,
-            nutrientSlug,
-            amountPer100g: null,
-            unit: null,
-            preparation: "unspecified",
-            ediblePercent: null,
-          })),
-        ),
+      const compositionRows = foods.flatMap((food) =>
+        food.nutrientSlugs.map((nutrientSlug) => ({
+          foodSlug: food.slug,
+          nutrientSlug,
+          amountPer100g: null,
+          unit: null,
+          preparation: "unspecified",
+          ediblePercent: null,
+          sourceId: null,
+        })),
       );
+      for (const row of compositionRows) {
+        if (!acceptComposition(row).ok) throw new Error("Demo-Zusammensetzung enthält einen Wert ohne Quelle.");
+      }
+      await db.compositions.bulkAdd(compositionRows);
       await db.bodyRegions.bulkPut(
         bodyRegions.map((region, position) => ({
           id: region.id,

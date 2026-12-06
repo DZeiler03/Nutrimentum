@@ -13,6 +13,7 @@ export type Composition = {
   unit: MassUnit | null;
   preparation: string;
   ediblePercent: number | null;
+  sourceId?: string | null;
 };
 
 export type ReferenceValue = {
